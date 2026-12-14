@@ -1,0 +1,6 @@
+# Checkpoints are mounted at runtime, training data is not needed. Keeps the build context tiny.
+outputs
+khmer_sparktts_tokenized
+__pycache__
+*.ipynb
+.DS_Store

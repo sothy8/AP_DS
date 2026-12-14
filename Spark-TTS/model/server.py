@@ -2,6 +2,7 @@
 
 import base64
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -13,12 +14,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("model.server")
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+def _background_load():
     try:
         load_model()
     except Exception as exc:  # noqa: BLE001
-        log.error("Startup model load failed (will retry on request): %s", exc)
+        log.error("Background model load failed (will retry on request): %s", exc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    threading.Thread(target=_background_load, daemon=True).start()
     yield
 
 

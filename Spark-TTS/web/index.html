@@ -3,131 +3,91 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Spark-TTS · Khmer Text-to-Speech</title>
+    <title>Khmer Spark-TTS</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232563eb'/><path d='M10 13v6h4l5 4V9l-5 4h-4z' fill='white'/></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23111827'/><path d='M10 13v6h4l5 4V9l-5 4h-4z' fill='white'/></svg>"
     />
   </head>
   <body>
-    <div class="app">
-      <aside class="sidebar">
+    <div class="page">
+      <header class="header">
         <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
             </svg>
           </div>
           <div>
-            <div class="brand-name">Spark-TTS</div>
-            <div class="brand-sub">Khmer · 0.5B</div>
+            <h1>Khmer Spark-TTS</h1>
+            <p>Convert Khmer and English text into natural speech</p>
           </div>
         </div>
+      </header>
 
-        <div class="side-label">Recent Generations</div>
-        <nav class="history-list" id="history-list"></nav>
-
-        <div class="model-card" id="model-card">
-          <div class="side-label">Model</div>
-          <div class="model-name">Loading…</div>
-        </div>
-      </aside>
-
-      <main class="main">
-        <header class="topbar">
-          <div class="tabs" role="tablist">
-            <button class="tab active" data-view="tts">Text-to-Speech</button>
-            <button class="tab" data-view="logs">Request Logs</button>
-          </div>
-          <div class="status" id="status">
-            <span class="pill" data-service="api"><i></i>API</span>
-            <span class="pill" data-service="database"><i></i>Database</span>
-            <span class="pill" data-service="model"><i></i>Model</span>
-          </div>
-        </header>
-
-        <!-- Text-to-Speech Workspace -->
-        <section class="view view-tts active" id="view-tts">
-          <div class="studio-wrap">
-            <div class="studio-header">
-              <h1>Text-to-Speech Synthesis</h1>
-              <p>Convert Khmer or English text into natural speech using Spark-TTS 0.5B.</p>
-            </div>
-
-            <form class="card input-card" id="tts-form">
-              <div class="card-head">
-                <label class="card-title" for="prompt">Input Text</label>
-                <div class="card-tools">
-                  <span class="char-count" id="char-count">0 / 2000</span>
-                  <button type="button" class="btn-link" id="clear-btn">Clear</button>
-                </div>
-              </div>
-
-              <textarea
-                id="prompt"
-                rows="5"
-                maxlength="2000"
-                placeholder="Enter Khmer or English text to synthesize…"
-              ></textarea>
-
-              <div class="samples" id="samples">
-                <span class="samples-label">Samples:</span>
-                <button type="button" class="chip" data-prompt="ជំរាបសួរ ខ្ញុំចង់ទៅសៀមរាប។">ជំរាបសួរ ខ្ញុំចង់ទៅសៀមរាប។</button>
-                <button type="button" class="chip" data-prompt="សួស្តី! ថ្ងៃនេះអាកាសធាតុល្អណាស់។">សួស្តី! ថ្ងៃនេះអាកាសធាតុល្អណាស់។</button>
-                <button type="button" class="chip" data-prompt="Hello, welcome to Khmer Spark-TTS.">Hello, welcome to Khmer Spark-TTS.</button>
-              </div>
-
-              <div class="controls-bar">
-                <label class="control">
-                  <span>Temperature <b id="temp-value">0.8</b></span>
-                  <input type="range" id="temperature" min="0.1" max="1.5" step="0.1" value="0.8" />
-                </label>
-                <label class="control">
-                  <span>Max Audio Tokens</span>
-                  <select id="length">
-                    <option value="512">512 tokens</option>
-                    <option value="1024" selected>1024 tokens</option>
-                    <option value="2048">2048 tokens</option>
-                  </select>
-                </label>
-                <div class="submit-wrap">
-                  <span class="hint">Ctrl + Enter</span>
-                  <button class="btn btn-primary" id="generate-btn" type="submit">Generate Speech</button>
-                </div>
-              </div>
-            </form>
-
-            <!-- Output Player Card -->
-            <div class="card output-card hidden" id="output-card">
-              <div class="card-head">
-                <span class="card-title">Generated Audio</span>
-                <div class="output-meta" id="output-meta"></div>
-              </div>
-              <div class="output-body" id="output-body"></div>
+      <main class="container">
+        <form class="card editor-card" id="tts-form">
+          <div class="editor-top">
+            <label class="label" for="prompt">Text to speak</label>
+            <div class="editor-actions">
+              <span class="char-count" id="char-count">0 / 2000</span>
+              <button type="button" class="text-btn" id="clear-btn">Clear</button>
             </div>
           </div>
+
+          <textarea
+            id="prompt"
+            rows="5"
+            maxlength="2000"
+            placeholder="Type or paste Khmer or English text here…"
+          ></textarea>
+
+          <div class="samples" id="samples">
+            <button type="button" class="chip" data-prompt="ជំរាបសួរ ខ្ញុំចង់ទៅសៀមរាប។">ជំរាបសួរ ខ្ញុំចង់ទៅសៀមរាប។</button>
+            <button type="button" class="chip" data-prompt="សួស្តី! ថ្ងៃនេះអាកាសធាតុល្អណាស់។">សួស្តី! ថ្ងៃនេះអាកាសធាតុល្អណាស់។</button>
+            <button type="button" class="chip" data-prompt="Hello, welcome to Khmer Spark-TTS.">Hello, welcome to Khmer Spark-TTS.</button>
+          </div>
+
+          <div class="controls">
+            <div class="sliders">
+              <label class="control">
+                <span>Expressiveness <b id="temp-value">0.8</b></span>
+                <input type="range" id="temperature" min="0.1" max="1.5" step="0.1" value="0.8" />
+              </label>
+              <label class="control">
+                <span>Max length</span>
+                <select id="length">
+                  <option value="512">Short</option>
+                  <option value="1024" selected>Standard</option>
+                  <option value="2048">Long</option>
+                </select>
+              </label>
+            </div>
+
+            <button class="btn-primary" id="generate-btn" type="submit">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+              <span>Generate Speech</span>
+            </button>
+          </div>
+        </form>
+
+        <section class="card player-card hidden" id="output-card" aria-live="polite">
+          <div class="player-top">
+            <span class="label">Audio Output</span>
+            <span class="duration-pill" id="output-duration"></span>
+          </div>
+          <div id="output-body"></div>
         </section>
 
-        <!-- Request Logs View -->
-        <section class="view view-panel" id="view-logs">
-          <div class="panel-head">
-            <div>
-              <h1>Request Logs</h1>
-              <p>API activity and synthesis latency stored in PostgreSQL.</p>
-            </div>
-            <button class="btn btn-ghost" id="refresh-logs">Refresh</button>
+        <section class="history-section hidden" id="history-section">
+          <div class="history-head">
+            <span class="label">Recent</span>
           </div>
-          <div class="stats" id="stats"></div>
-          <div class="table-wrap">
-            <table class="table" id="logs-table">
-              <thead>
-                <tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>Latency</th><th>Detail</th></tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
+          <div class="history-list" id="history-list"></div>
         </section>
       </main>
     </div>

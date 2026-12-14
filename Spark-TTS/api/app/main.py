@@ -20,6 +20,7 @@ from sqlalchemy import func, select, text
 from .db import Base, Generation, RequestLog, SessionLocal, engine
 
 MODEL_URL = os.environ.get("MODEL_URL", "http://localhost:8001")
+MODEL_TIMEOUT = float(os.environ.get("MODEL_TIMEOUT", "300"))
 CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -128,7 +129,7 @@ def synthesize(req: SynthesizeRequest, request: Request):
     try:
         r = httpx.post(
             f"{MODEL_URL}/generate",
-            timeout=180,
+            timeout=MODEL_TIMEOUT,
             json={
                 "prompt": req.text,
                 "max_new_tokens": req.max_new_tokens,

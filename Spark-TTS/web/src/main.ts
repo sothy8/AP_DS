@@ -17,14 +17,6 @@ function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
 let toastTimer = 0;
 function toast(text: string, kind: "error" | "ok" = "error") {
   const el = $("#toast");
@@ -34,41 +26,31 @@ function toast(text: string, kind: "error" | "ok" = "error") {
   toastTimer = window.setTimeout(() => (el.className = "toast"), 4000);
 }
 
-// ---------- state ----------
 let activeId: number | null = null;
 let busy = false;
 
-// ---------- output rendering ----------
 function showLoadingOutput() {
-  const card = $("#output-card");
-  card.classList.remove("hidden");
-  $("#output-meta").innerHTML = `<span class="badge">Synthesizing…</span>`;
+  $("#output-card").classList.remove("hidden");
+  $("#output-duration").textContent = "Synthesizing…";
   $("#output-body").innerHTML = `
-    <div class="synth-loading">
+    <div class="loading-row">
       <div class="spinner"></div>
-      <span>Generating speech waveform…</span>
+      <span>Generating speech…</span>
     </div>`;
 }
 
 function showAudioOutput(gen: Generation) {
-  const card = $("#output-card");
-  card.classList.remove("hidden");
-
-  $("#output-meta").innerHTML = [
-    `<span class="badge">${gen.duration_s}s</span>`,
-    `<span class="badge">${gen.sample_rate} Hz</span>`,
-    `<span class="badge">${gen.latency_ms} ms</span>`,
-  ].join("");
+  $("#output-card").classList.remove("hidden");
+  $("#output-duration").textContent = `${gen.duration_s}s`;
 
   const audioSrc = gen.audio_b64
     ? `data:audio/wav;base64,${gen.audio_b64}`
     : `/api/generations/${gen.id}/audio`;
 
   $("#output-body").innerHTML = `
-    <div class="output-text">${escapeHtml(gen.text)}</div>
     <div class="audio-row">
       <audio class="audio-player" controls autoplay src="${audioSrc}"></audio>
-      <a class="btn btn-ghost audio-dl" href="${audioSrc}" download="spark_tts_${gen.id}.wav">
+      <a class="btn-download" href="${audioSrc}" download="spark_tts_${gen.id}.wav">
         Download WAV
       </a>
     </div>`;
@@ -76,24 +58,28 @@ function showAudioOutput(gen: Generation) {
 
 function hideOutput() {
   $("#output-card").classList.add("hidden");
-  $("#output-meta").innerHTML = "";
+  $("#output-duration").textContent = "";
   $("#output-body").innerHTML = "";
 }
 
-// ---------- sidebar history ----------
 function renderHistory(list: Generation[]) {
-  const nav = $("#history-list");
+  const section = $("#history-section");
+  const container = $("#history-list");
   if (!list.length) {
-    nav.innerHTML = `<div class="history-empty">No audio generated yet</div>`;
+    section.classList.add("hidden");
+    container.innerHTML = "";
     return;
   }
-  nav.innerHTML = list
+  section.classList.remove("hidden");
+  container.innerHTML = list
     .map(
       (g) => `
       <div class="history-item ${g.id === activeId ? "active" : ""}" data-id="${g.id}">
-        <div class="history-title">${escapeHtml(g.text)}</div>
-        <div class="history-meta">${g.duration_s}s · ${timeAgo(g.created_at)}</div>
-        <button class="history-del" data-del="${g.id}" title="Delete">×</button>
+        <div class="history-main">
+          <div class="history-text">${escapeHtml(g.text)}</div>
+          <div class="history-meta">${g.duration_s}s · ${timeAgo(g.created_at)}</div>
+        </div>
+        <button class="history-del" data-del="${g.id}" title="Delete" aria-label="Delete">×</button>
       </div>`,
     )
     .join("");
@@ -101,15 +87,14 @@ function renderHistory(list: Generation[]) {
 
 async function refreshHistory() {
   try {
-    renderHistory(await api.generations());
+    renderHistory(await api.generations(10));
   } catch {
-    $("#history-list").innerHTML = `<div class="history-empty">API unreachable</div>`;
+    $("#history-section").classList.add("hidden");
   }
 }
 
 async function openHistoryItem(id: number) {
   activeId = id;
-  showView("tts");
   try {
     const gen = await api.generation(id);
     const textarea = $<HTMLTextAreaElement>("#prompt");
@@ -122,7 +107,6 @@ async function openHistoryItem(id: number) {
   refreshHistory();
 }
 
-// ---------- synthesis ----------
 function updateCharCount() {
   const len = $<HTMLTextAreaElement>("#prompt").value.length;
   $("#char-count").textContent = `${len} / 2000`;
@@ -135,7 +119,7 @@ async function synthesize(text: string) {
   busy = true;
   const btn = $<HTMLButtonElement>("#generate-btn");
   btn.disabled = true;
-  btn.textContent = "Generating…";
+  btn.querySelector("span")!.textContent = "Generating…";
   showLoadingOutput();
 
   try {
@@ -149,94 +133,14 @@ async function synthesize(text: string) {
     refreshHistory();
   } catch (e) {
     hideOutput();
-    toast(`Synthesis failed: ${(e as Error).message}`);
+    toast(`Could not generate speech: ${(e as Error).message}`);
   } finally {
     busy = false;
     btn.disabled = false;
-    btn.textContent = "Generate Speech";
-    checkHealth();
+    btn.querySelector("span")!.textContent = "Generate Speech";
   }
 }
 
-// ---------- logs ----------
-async function loadLogs() {
-  try {
-    const [stats, logs] = await Promise.all([api.stats(), api.logs()]);
-    $("#stats").innerHTML = [
-      ["Generations", stats.generations],
-      ["API Requests", stats.requests],
-      ["Avg Synthesis", `${stats.avg_model_ms} ms`],
-    ]
-      .map(
-        ([k, v]) =>
-          `<div class="stat"><div class="stat-k">${k}</div><div class="stat-v">${v}</div></div>`,
-      )
-      .join("");
-    $("#logs-table tbody").innerHTML =
-      logs
-        .map(
-          (l) => `<tr>
-          <td class="mono">${clock(l.created_at)}</td>
-          <td><span class="method m-${l.method.toLowerCase()}">${l.method}</span></td>
-          <td class="mono">${escapeHtml(l.path)}</td>
-          <td><span class="code ${l.status_code < 400 ? "ok" : "bad"}">${l.status_code}</span></td>
-          <td class="mono">${l.latency_ms} ms</td>
-          <td class="muted">${escapeHtml(l.detail ?? "")}</td>
-        </tr>`,
-        )
-        .join("") ||
-      `<tr><td colspan="6" class="muted center">No requests logged yet</td></tr>`;
-  } catch (e) {
-    toast(`Could not load logs: ${(e as Error).message}`);
-  }
-}
-
-// ---------- views & health ----------
-function showView(name: string) {
-  history.replaceState(null, "", name === "logs" ? "#logs" : "#");
-  document.querySelectorAll<HTMLElement>(".tab").forEach((t) =>
-    t.classList.toggle("active", t.dataset.view === name),
-  );
-  document.querySelectorAll<HTMLElement>(".view").forEach((v) =>
-    v.classList.toggle("active", v.id === `view-${name}`),
-  );
-  if (name === "logs") loadLogs();
-}
-
-async function checkHealth() {
-  let health = { api: "down", database: "down", model: "down" };
-  try {
-    health = await api.health();
-  } catch {
-    /* API down */
-  }
-  document.querySelectorAll<HTMLElement>(".pill").forEach((p) => {
-    const state = health[p.dataset.service as keyof typeof health];
-    p.classList.toggle("ok", state === "ok");
-    p.classList.toggle("warn", state === "loading");
-    p.classList.toggle("down", state !== "ok" && state !== "loading");
-  });
-}
-
-async function loadModelInfo() {
-  try {
-    const m = await api.model();
-    $("#model-card").innerHTML = `
-      <div class="side-label">Model</div>
-      <div class="model-name">${escapeHtml(m.model)}</div>
-      <dl class="model-specs">
-        <dt>Parameters</dt><dd>${(m.parameters / 1e6).toFixed(1)} M</dd>
-        <dt>Sample rate</dt><dd>${m.sample_rate ?? 16000} Hz</dd>
-        <dt>Device</dt><dd>${escapeHtml(m.device ?? "cpu")}</dd>
-      </dl>`;
-  } catch {
-    $("#model-card").innerHTML = `
-      <div class="side-label">Model</div>
-      <div class="model-name muted">Model loading / offline</div>`;
-  }
-}
-
-// ---------- wiring ----------
 $("#tts-form").addEventListener("submit", (e) => {
   e.preventDefault();
   synthesize($<HTMLTextAreaElement>("#prompt").value);
@@ -282,20 +186,10 @@ $("#history-list").addEventListener("click", async (e) => {
       activeId = null;
       hideOutput();
     }
-    toast("Deleted", "ok");
     return refreshHistory();
   }
   const item = target.closest<HTMLElement>(".history-item");
   if (item) openHistoryItem(Number(item.dataset.id));
 });
 
-document.querySelectorAll<HTMLElement>(".tab").forEach((t) =>
-  t.addEventListener("click", () => showView(t.dataset.view!)),
-);
-$("#refresh-logs").addEventListener("click", loadLogs);
-
-showView(location.hash === "#logs" ? "logs" : "tts");
 refreshHistory();
-checkHealth();
-loadModelInfo();
-setInterval(checkHealth, 10000);
