@@ -1,0 +1,4 @@
+gradio>=5
+qwen-asr
+peft
+librosa
