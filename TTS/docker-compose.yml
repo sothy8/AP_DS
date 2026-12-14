@@ -1,0 +1,74 @@
+# One file that describes the whole system: 4 services, 1 network, 2 volumes.
+# Start everything:   docker compose up -d --build
+# Stop everything:    docker compose down
+
+name: tts-project
+
+services:
+  # PostgreSQL 16 database (new "tts" database). Data lives in the "pgdata" volume.
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tts}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tts}
+      POSTGRES_DB: ${POSTGRES_DB:-tts}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Spark-TTS (0.5B) PyTorch model service
+  model:
+    build: ./model
+    environment:
+      TORCH_THREADS: ${TORCH_THREADS:-4}
+      SPARK_BASE_DIR: /app/Spark-TTS-0.5B
+      SPARK_TTS_REPO: /app/Spark-TTS
+      MODEL_CHECKPOINT: /app/outputs/khmer_sparktts/checkpoint-600
+    volumes:
+      - ./model/outputs:/app/outputs:ro
+      - hf_cache:/root/.cache/huggingface
+      - spark_weights:/app/Spark-TTS-0.5B
+    ports:
+      - "127.0.0.1:${MODEL_PORT:-8001}:8001"
+    restart: unless-stopped
+
+  # FastAPI backend: calls the TTS model, saves audio & logs to PostgreSQL
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tts}:${POSTGRES_PASSWORD:-tts}@db:5432/${POSTGRES_DB:-tts}
+      MODEL_URL: http://model:8001
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+    depends_on:
+      db:
+        condition: service_healthy
+      model:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  # Web page (TypeScript build served by nginx). The only service users open.
+  web:
+    build: ./web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  hf_cache:
+  spark_weights:

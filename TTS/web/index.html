@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Khmer Spark-TTS Studio</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232563eb'/><text x='16' y='22' font-size='16' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'>S</text></svg>" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar" id="sidebar">
+        <div class="brand">
+          <div class="brand-mark">S</div>
+          <div>
+            <div class="brand-name">Spark-TTS Studio</div>
+            <div class="brand-sub">Khmer TTS · 0.5B</div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-block" id="new-chat">
+          <span class="plus">+</span> New session
+        </button>
+
+        <div class="side-label">Sessions</div>
+        <nav class="conv-list" id="conv-list"></nav>
+
+        <div class="model-card" id="model-card">
+          <div class="side-label">Model</div>
+          <div class="model-name">Loading…</div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-view="chat">Synthesize</button>
+            <button class="tab" data-view="logs">Request logs</button>
+            <button class="tab" data-view="dataset">Dataset</button>
+          </div>
+          <div class="status" id="status">
+            <span class="pill" data-service="api"><i></i>API</span>
+            <span class="pill" data-service="database"><i></i>Database</span>
+            <span class="pill" data-service="model"><i></i>Model</span>
+          </div>
+        </header>
+
+        <!-- Chat view -->
+        <section class="view view-chat active" id="view-chat">
+          <div class="messages" id="messages"></div>
+
+          <form class="composer" id="composer">
+            <textarea id="prompt" rows="3" maxlength="2000"
+              placeholder="Enter Khmer or English text to synthesize into speech…"></textarea>
+            <div class="composer-bar">
+              <label class="control">
+                <span>Temperature <b id="temp-value">0.8</b></span>
+                <input type="range" id="temperature" min="0.1" max="1.5" step="0.1" value="0.8" />
+              </label>
+              <label class="control">
+                <span>Max tokens</span>
+                <select id="length">
+                  <option value="512">512 tokens</option>
+                  <option value="1024" selected>1024 tokens</option>
+                  <option value="2048">2048 tokens</option>
+                </select>
+              </label>
+              <span class="hint">Ctrl + Enter to synthesize</span>
+              <button class="btn btn-primary" id="send" type="submit">Synthesize</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Logs view -->
+        <section class="view view-panel" id="view-logs">
+          <div class="panel-head">
+            <div>
+              <h1>Request logs</h1>
+              <p>Every call to the API is saved in the <code>request_logs</code> table in PostgreSQL.</p>
+            </div>
+            <button class="btn btn-ghost" id="refresh-logs">Refresh</button>
+          </div>
+          <div class="stats" id="stats"></div>
+          <div class="table-wrap">
+            <table class="table" id="logs-table">
+              <thead>
+                <tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>Latency</th><th>Detail</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Dataset view -->
+        <section class="view view-panel" id="view-dataset">
+          <div class="panel-head">
+            <div>
+              <h1>Conversation dataset</h1>
+              <p>Every prompt and response pair, ready to download for analysis or to fine-tune a future model.</p>
+            </div>
+            <div class="btn-row">
+              <a class="btn btn-ghost" href="/api/dataset/export?format=csv" download>Download CSV</a>
+              <a class="btn btn-primary" href="/api/dataset/export?format=jsonl" download>Download JSONL</a>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table" id="dataset-table">
+              <thead>
+                <tr><th>#</th><th>Conversation</th><th>Prompt</th><th>Response</th><th>Temp</th><th>Model time</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div class="toast" id="toast"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,50 @@
+# ---------- Secrets ----------
+# Real passwords live in .env. Never push it. (.env.example IS pushed.)
+.env
+.env.*
+!.env.example
+
+# ---------- Python (model/, api/) ----------
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+model/khmer_sparktts_tokenized/
+model/outputs
+
+# ---------- Model ----------
+# Training data is downloaded again by train.py
+model/data/
+# Quick test runs (python train.py --out-dir quick)
+model/quick/
+# Keep model/weights/ (4 MB) so students can skip training.
+# If you ever train a big model, ignore it instead:
+# model/weights/*.pt
+
+# ---------- Node / web ----------
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# ---------- Logs, databases, temp ----------
+*.log
+*.sqlite3
+pgdata/
+tmp/
+
+# ---------- Editors and OS ----------
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+*__pycache__
+
