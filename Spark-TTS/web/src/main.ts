@@ -1,7 +1,6 @@
 import "./style.css";
-import { api, type ConversationSummary, type Message } from "./api";
+import { api, type Generation } from "./api";
 
-// ---------- small helpers ----------
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 function escapeHtml(s: string): string {
@@ -13,13 +12,17 @@ function escapeHtml(s: string): string {
 function timeAgo(iso: string): string {
   const secs = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (secs < 60) return "just now";
-  if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
-  if (secs < 86400) return `${Math.floor(secs / 3600)} h ago`;
+  if (secs < 3600) return `${Math.floor(secs / 60)}m ago`;
+  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
   return new Date(iso).toLocaleDateString();
 }
 
 function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return new Date(iso).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 }
 
 let toastTimer = 0;
@@ -32,160 +35,142 @@ function toast(text: string, kind: "error" | "ok" = "error") {
 }
 
 // ---------- state ----------
-let currentId: number | null = null;
+let activeId: number | null = null;
 let busy = false;
 
-const SUGGESTIONS = [
-  "សួស្តី! ថ្ងៃនេះអាកាសធាតុល្អណាស់។",
-  "ខ្ញុំស្រឡាញ់ភាសាខ្មែរ។",
-  "Hello, welcome to Khmer Spark-TTS.",
-];
-
-// ---------- chat rendering ----------
-function renderEmpty() {
-  $("#messages").innerHTML = `
-    <div class="empty">
-      <div class="empty-mark">S</div>
-      <h2>Khmer Spark-TTS (0.5B)</h2>
-      <p>Enter Khmer or English text below to synthesize speech with Spark-TTS and BiCodec.</p>
-      <div class="chips">
-        ${SUGGESTIONS.map((s) => `<button class="chip" data-prompt="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("")}
-      </div>
+// ---------- output rendering ----------
+function showLoadingOutput() {
+  const card = $("#output-card");
+  card.classList.remove("hidden");
+  $("#output-meta").innerHTML = `<span class="badge">Synthesizing…</span>`;
+  $("#output-body").innerHTML = `
+    <div class="synth-loading">
+      <div class="spinner"></div>
+      <span>Generating speech waveform…</span>
     </div>`;
 }
 
-function messageHtml(m: Message): string {
-  const isUser = m.role === "user";
-  const meta = isUser
-    ? clock(m.created_at)
-    : `${clock(m.created_at)} · ${m.duration_s ?? "?"} s · ${m.latency_ms ?? "?"} ms · temp ${m.temperature ?? "?"}`;
-  const audioSrc = m.audio_b64
-    ? `data:audio/wav;base64,${m.audio_b64}`
-    : !isUser && m.id
-      ? `/api/messages/${m.id}/audio`
-      : null;
-  const audioBlock = audioSrc
-    ? `<div class="audio-wrap">
-         <audio class="audio-player" controls src="${audioSrc}"></audio>
-         <a class="audio-dl" href="${audioSrc}" download="tts_${m.id || "output"}.wav">Download WAV</a>
-       </div>`
-    : "";
-  return `
-    <div class="msg ${isUser ? "msg-user" : "msg-bot"}">
-      <div class="avatar">${isUser ? "You" : "TTS"}</div>
-      <div class="bubble">
-        <pre>${escapeHtml(m.content)}</pre>
-        ${audioBlock}
-        <div class="meta">${meta}</div>
-      </div>
+function showAudioOutput(gen: Generation) {
+  const card = $("#output-card");
+  card.classList.remove("hidden");
+
+  $("#output-meta").innerHTML = [
+    `<span class="badge">${gen.duration_s}s</span>`,
+    `<span class="badge">${gen.sample_rate} Hz</span>`,
+    `<span class="badge">${gen.latency_ms} ms</span>`,
+  ].join("");
+
+  const audioSrc = gen.audio_b64
+    ? `data:audio/wav;base64,${gen.audio_b64}`
+    : `/api/generations/${gen.id}/audio`;
+
+  $("#output-body").innerHTML = `
+    <div class="output-text">${escapeHtml(gen.text)}</div>
+    <div class="audio-row">
+      <audio class="audio-player" controls autoplay src="${audioSrc}"></audio>
+      <a class="btn btn-ghost audio-dl" href="${audioSrc}" download="spark_tts_${gen.id}.wav">
+        Download WAV
+      </a>
     </div>`;
 }
 
-function renderMessages(messages: Message[]) {
-  if (!messages.length) return renderEmpty();
-  const box = $("#messages");
-  box.innerHTML = messages.map(messageHtml).join("");
-  box.scrollTop = box.scrollHeight;
+function hideOutput() {
+  $("#output-card").classList.add("hidden");
+  $("#output-meta").innerHTML = "";
+  $("#output-body").innerHTML = "";
 }
 
-function appendTyping() {
-  const box = $("#messages");
-  box.querySelector(".empty")?.remove();
-  box.insertAdjacentHTML(
-    "beforeend",
-    `<div class="msg msg-bot" id="typing"><div class="avatar">AI</div>
-     <div class="bubble"><div class="dots"><span></span><span></span><span></span></div></div></div>`,
-  );
-  box.scrollTop = box.scrollHeight;
-}
-
-// ---------- sidebar ----------
-function renderConversations(list: ConversationSummary[]) {
-  const nav = $("#conv-list");
+// ---------- sidebar history ----------
+function renderHistory(list: Generation[]) {
+  const nav = $("#history-list");
   if (!list.length) {
-    nav.innerHTML = `<div class="conv-empty">No conversations yet</div>`;
+    nav.innerHTML = `<div class="history-empty">No audio generated yet</div>`;
     return;
   }
   nav.innerHTML = list
     .map(
-      (c) => `
-      <div class="conv ${c.id === currentId ? "active" : ""}" data-id="${c.id}">
-        <div class="conv-title">${escapeHtml(c.title)}</div>
-        <div class="conv-meta">${c.messages} messages · ${timeAgo(c.updated_at)}</div>
-        <button class="conv-del" data-del="${c.id}" title="Delete">×</button>
+      (g) => `
+      <div class="history-item ${g.id === activeId ? "active" : ""}" data-id="${g.id}">
+        <div class="history-title">${escapeHtml(g.text)}</div>
+        <div class="history-meta">${g.duration_s}s · ${timeAgo(g.created_at)}</div>
+        <button class="history-del" data-del="${g.id}" title="Delete">×</button>
       </div>`,
     )
     .join("");
 }
 
-async function refreshConversations() {
+async function refreshHistory() {
   try {
-    renderConversations(await api.conversations());
+    renderHistory(await api.generations());
   } catch {
-    $("#conv-list").innerHTML = `<div class="conv-empty">API not reachable</div>`;
+    $("#history-list").innerHTML = `<div class="history-empty">API unreachable</div>`;
   }
 }
 
-async function openConversation(id: number) {
-  currentId = id;
-  showView("chat");
+async function openHistoryItem(id: number) {
+  activeId = id;
+  showView("tts");
   try {
-    const conv = await api.conversation(id);
-    renderMessages(conv.messages);
+    const gen = await api.generation(id);
+    const textarea = $<HTMLTextAreaElement>("#prompt");
+    textarea.value = gen.text;
+    updateCharCount();
+    showAudioOutput(gen);
   } catch (e) {
-    toast(String((e as Error).message));
+    toast((e as Error).message);
   }
-  refreshConversations();
+  refreshHistory();
 }
 
-// ---------- sending ----------
-async function send(prompt: string) {
-  if (!prompt.trim() || busy) return;
+// ---------- synthesis ----------
+function updateCharCount() {
+  const len = $<HTMLTextAreaElement>("#prompt").value.length;
+  $("#char-count").textContent = `${len} / 2000`;
+}
+
+async function synthesize(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed || busy) return;
+
   busy = true;
-  $<HTMLButtonElement>("#send").disabled = true;
-  const box = $("#messages");
-  box.querySelector(".empty")?.remove();
-  box.insertAdjacentHTML(
-    "beforeend",
-    messageHtml({ id: 0, role: "user", content: prompt, temperature: null, max_new_tokens: null,
-      latency_ms: null, created_at: new Date().toISOString() }),
-  );
-  appendTyping();
-  $<HTMLTextAreaElement>("#prompt").value = "";
+  const btn = $<HTMLButtonElement>("#generate-btn");
+  btn.disabled = true;
+  btn.textContent = "Generating…";
+  showLoadingOutput();
+
   try {
-    const res = await api.chat({
-      prompt,
-      conversation_id: currentId,
+    const gen = await api.synthesize({
+      text: trimmed,
       temperature: Number($<HTMLInputElement>("#temperature").value),
       max_new_tokens: Number($<HTMLSelectElement>("#length").value),
     });
-    currentId = res.conversation_id;
-    history.replaceState(null, "", `#c/${currentId}`);
-    $("#typing")?.remove();
-    box.insertAdjacentHTML("beforeend", messageHtml(res.assistant));
-    box.scrollTop = box.scrollHeight;
-    refreshConversations();
+    activeId = gen.id;
+    showAudioOutput(gen);
+    refreshHistory();
   } catch (e) {
-    $("#typing")?.remove();
-    toast(`Generation failed: ${(e as Error).message}`);
+    hideOutput();
+    toast(`Synthesis failed: ${(e as Error).message}`);
   } finally {
     busy = false;
-    $<HTMLButtonElement>("#send").disabled = false;
+    btn.disabled = false;
+    btn.textContent = "Generate Speech";
     checkHealth();
   }
 }
 
-// ---------- logs & dataset ----------
+// ---------- logs ----------
 async function loadLogs() {
   try {
     const [stats, logs] = await Promise.all([api.stats(), api.logs()]);
     $("#stats").innerHTML = [
-      ["Conversations", stats.conversations],
-      ["Messages", stats.messages],
-      ["API requests", stats.requests],
-      ["Avg model time", `${stats.avg_model_ms} ms`],
+      ["Generations", stats.generations],
+      ["API Requests", stats.requests],
+      ["Avg Synthesis", `${stats.avg_model_ms} ms`],
     ]
-      .map(([k, v]) => `<div class="stat"><div class="stat-k">${k}</div><div class="stat-v">${v}</div></div>`)
+      .map(
+        ([k, v]) =>
+          `<div class="stat"><div class="stat-k">${k}</div><div class="stat-v">${v}</div></div>`,
+      )
       .join("");
     $("#logs-table tbody").innerHTML =
       logs
@@ -199,37 +184,16 @@ async function loadLogs() {
           <td class="muted">${escapeHtml(l.detail ?? "")}</td>
         </tr>`,
         )
-        .join("") || `<tr><td colspan="6" class="muted center">No requests logged yet</td></tr>`;
+        .join("") ||
+      `<tr><td colspan="6" class="muted center">No requests logged yet</td></tr>`;
   } catch (e) {
     toast(`Could not load logs: ${(e as Error).message}`);
   }
 }
 
-async function loadDataset() {
-  try {
-    const rows = await api.dataset();
-    $("#dataset-table tbody").innerHTML =
-      rows
-        .map(
-          (r, i) => `<tr>
-          <td class="mono">${i + 1}</td>
-          <td class="mono">#${r.conversation_id}</td>
-          <td><pre class="cell">${escapeHtml(r.prompt)}</pre></td>
-          <td><pre class="cell">${escapeHtml(r.response)}</pre></td>
-          <td class="mono">${r.temperature ?? ""}</td>
-          <td class="mono">${r.latency_ms ?? ""} ms</td>
-        </tr>`,
-        )
-        .join("") || `<tr><td colspan="6" class="muted center">No conversations yet. Generate some text first.</td></tr>`;
-  } catch (e) {
-    toast(`Could not load dataset: ${(e as Error).message}`);
-  }
-}
-
 // ---------- views & health ----------
 function showView(name: string) {
-  if (name !== "chat") history.replaceState(null, "", `#${name}`);
-  else history.replaceState(null, "", currentId ? `#c/${currentId}` : "#");
+  history.replaceState(null, "", name === "logs" ? "#logs" : "#");
   document.querySelectorAll<HTMLElement>(".tab").forEach((t) =>
     t.classList.toggle("active", t.dataset.view === name),
   );
@@ -237,7 +201,6 @@ function showView(name: string) {
     v.classList.toggle("active", v.id === `view-${name}`),
   );
   if (name === "logs") loadLogs();
-  if (name === "dataset") loadDataset();
 }
 
 async function checkHealth() {
@@ -245,12 +208,13 @@ async function checkHealth() {
   try {
     health = await api.health();
   } catch {
-    /* API itself is down */
+    /* API down */
   }
   document.querySelectorAll<HTMLElement>(".pill").forEach((p) => {
-    const ok = health[p.dataset.service as keyof typeof health] === "ok";
-    p.classList.toggle("ok", ok);
-    p.classList.toggle("down", !ok);
+    const state = health[p.dataset.service as keyof typeof health];
+    p.classList.toggle("ok", state === "ok");
+    p.classList.toggle("warn", state === "loading");
+    p.classList.toggle("down", state !== "ok" && state !== "loading");
   });
 }
 
@@ -262,70 +226,76 @@ async function loadModelInfo() {
       <div class="model-name">${escapeHtml(m.model)}</div>
       <dl class="model-specs">
         <dt>Parameters</dt><dd>${(m.parameters / 1e6).toFixed(1)} M</dd>
-        <dt>Layers · heads</dt><dd>${m.n_layer} · ${m.n_head}</dd>
         <dt>Sample rate</dt><dd>${m.sample_rate ?? 16000} Hz</dd>
         <dt>Device</dt><dd>${escapeHtml(m.device ?? "cpu")}</dd>
       </dl>`;
   } catch {
-    $("#model-card").innerHTML = `<div class="side-label">Model</div><div class="model-name muted">Model service offline</div>`;
+    $("#model-card").innerHTML = `
+      <div class="side-label">Model</div>
+      <div class="model-name muted">Model loading / offline</div>`;
   }
 }
 
 // ---------- wiring ----------
-$("#composer").addEventListener("submit", (e) => {
+$("#tts-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  send($<HTMLTextAreaElement>("#prompt").value);
+  synthesize($<HTMLTextAreaElement>("#prompt").value);
 });
+
+$("#prompt").addEventListener("input", updateCharCount);
 $("#prompt").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send($<HTMLTextAreaElement>("#prompt").value);
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    synthesize($<HTMLTextAreaElement>("#prompt").value);
+  }
 });
+
+$("#clear-btn").addEventListener("click", () => {
+  $<HTMLTextAreaElement>("#prompt").value = "";
+  updateCharCount();
+  activeId = null;
+  hideOutput();
+  refreshHistory();
+  $<HTMLTextAreaElement>("#prompt").focus();
+});
+
+$("#samples").addEventListener("click", (e) => {
+  const chip = (e.target as HTMLElement).closest<HTMLElement>(".chip");
+  if (!chip) return;
+  const textarea = $<HTMLTextAreaElement>("#prompt");
+  textarea.value = chip.dataset.prompt ?? "";
+  updateCharCount();
+  textarea.focus();
+});
+
 $("#temperature").addEventListener("input", (e) => {
   $("#temp-value").textContent = (e.target as HTMLInputElement).value;
 });
-$("#new-chat").addEventListener("click", () => {
-  currentId = null;
-  showView("chat");
-  renderEmpty();
-  refreshConversations();
-  $<HTMLTextAreaElement>("#prompt").focus();
-});
-$("#messages").addEventListener("click", (e) => {
-  const chip = (e.target as HTMLElement).closest<HTMLElement>(".chip");
-  if (chip) send(chip.dataset.prompt!);
-});
-$("#conv-list").addEventListener("click", async (e) => {
+
+$("#history-list").addEventListener("click", async (e) => {
   const target = e.target as HTMLElement;
   const del = target.closest<HTMLElement>("[data-del]");
   if (del) {
+    e.stopPropagation();
     const id = Number(del.dataset.del);
-    await api.deleteConversation(id);
-    if (id === currentId) {
-      currentId = null;
-      renderEmpty();
+    await api.deleteGeneration(id);
+    if (id === activeId) {
+      activeId = null;
+      hideOutput();
     }
-    toast("Conversation deleted", "ok");
-    return refreshConversations();
+    toast("Deleted", "ok");
+    return refreshHistory();
   }
-  const conv = target.closest<HTMLElement>(".conv");
-  if (conv) openConversation(Number(conv.dataset.id));
+  const item = target.closest<HTMLElement>(".history-item");
+  if (item) openHistoryItem(Number(item.dataset.id));
 });
+
 document.querySelectorAll<HTMLElement>(".tab").forEach((t) =>
   t.addEventListener("click", () => showView(t.dataset.view!)),
 );
 $("#refresh-logs").addEventListener("click", loadLogs);
 
-// Open the view named in the URL: #logs, #dataset or #c/<conversation id>
-function routeFromHash() {
-  const hash = location.hash.slice(1);
-  const convMatch = hash.match(/^c\/(\d+)$/);
-  if (convMatch) return openConversation(Number(convMatch[1]));
-  currentId = null;
-  renderEmpty();
-  refreshConversations();
-  showView(hash === "logs" || hash === "dataset" ? hash : "chat");
-}
-window.addEventListener("hashchange", routeFromHash);
-routeFromHash();
+showView(location.hash === "#logs" ? "logs" : "tts");
+refreshHistory();
 checkHealth();
 loadModelInfo();
 setInterval(checkHealth, 10000);
